@@ -437,7 +437,9 @@ class BuildPluginStepTests extends BaseTest {
     assertFalse(sonarOptions.any { it.contains('sonar.qualitygate.wait') })
     assertTrue(sonarOptions.contains('-Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml'))
     assertTrue(sonarOptions.contains('-Dsonar.scanner.skipJreProvisioning=true'))
-    assertTrue(sonarOptions.any { it ==~ /org\.sonarsource\.scanner\.maven:sonar-maven-plugin:[0-9][^:]*:sonar/ })
+    assertTrue(sonarOptions.any {
+      it ==~ /org\.sonarsource\.scanner\.maven:sonar-maven-plugin:[0-9][^:]*:sonar/
+    })
     assertTrue(assertMethodCallContainsPattern('string', 'sonarcloud-token'))
     assertTrue(assertMethodCallContainsPattern('catchError', 'buildResult=UNSTABLE'))
     assertFalse(assertMethodCallContainsPattern('sh', 'git fetch'))
