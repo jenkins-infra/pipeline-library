@@ -72,23 +72,24 @@ def call(Map params = [:]) {
               sh scripts['install']
             }
 
+            stage('Build') {
+              infra.maybeWebsitePreBuildCommand()
+              sh scripts['build']
+            }
+
             if (config.lint) {
               stage('Lint') {
                 try {
                   sh scripts['lint']
                 } catch (e) {
-                  recordIssues(stopBuild: true, tools: [
+                  recordIssues(tools: [
                     esLint(pattern: 'eslint-results.json'),
                     checkStyle(pattern: 'eslint.xml'),
                     styleLint(pattern: 'stylelint-results.json'),
                   ])
+                  error "${scripts['lint']} failed"
                 }
               }
-            }
-
-            stage('Build') {
-              infra.maybeWebsitePreBuildCommand()
-              sh scripts['build']
             }
 
             stage('Test') {
@@ -168,8 +169,8 @@ Map getPackageManagerScripts() {
     }.keySet().each { optionalScript ->
       withEnv(["OPTIONAL_SCRIPT=${optionalScript}"]) {
         Boolean exist = sh(
-        script: 'node -e "process.exit(require(\'./package.json\').scripts?.${OPTIONAL_SCRIPT} ? 0 : 1)"',
-        returnStatus: true
+            script: 'node -e "process.exit(require(\'./package.json\').scripts?.${OPTIONAL_SCRIPT} ? 0 : 1)"',
+            returnStatus: true
         ) == 0
         scripts[optionalScript] = exist ? 'yarn ' + optionalScript : 'echo "Optional script not found in package.json: ' + optionalScript
       }

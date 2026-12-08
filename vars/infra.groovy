@@ -52,17 +52,6 @@ String getDockerRegistryNamespace() {
   }
 }
 
-/**
- * Method kept for backward compatibility until all consumers are removed:
- * - https://github.com/jenkinsci/docker/blob/c0cda9f24f6e05ffe34b713aa3d477c53c9db97e/Jenkinsfile#L106
- * - https://github.com/jenkinsci/docker-agents/blob/a72bee7bd8967866790bcf65c8c82bc4cc78c55d/Jenkinsfile#L154
- * - https://github.com/jenkinsci/docker-ssh-agent/blob/6e5cd9050638ae4f2e17a5d63084db4f13cd78d7/Jenkinsfile#L81
- **/
-Object withDockerCredentials(Closure body) {
-  // It's only an alias
-  return withContainerRegistry(body)
-}
-
 // withContainerRegistry is a step which ensures the agent's Docker Engine is logged-in to the specified container registry or DockerHub if unspecified.
 // It fails if the specified registry is unknown or forbidden (no credentials, blocker, etc.)
 Object withContainerRegistry(String containerRegistry = '', Closure body) {
@@ -325,79 +314,13 @@ Object runMaven(List<String> options, String jdk = '8', List<String> extraEnv = 
     String m2repo = ''
     if (foundLocalRepo) {
       m2repo = foundLocalRepo.split('=')[1]
+      if (m2repo != "${env.HOME}/.m2/repository") {
+        echo "WARNING: maven.repo.local set to ${m2repo}, this build won't benefit from the prepopulated Maven cache in /home/jenkins/.m2/repository"
+      }
     }
-    loadMavenLocalCacheIfAny(m2repo)
 
     String command = "mvn ${mvnOptions.join(' ')}"
     runWithMaven(command, jdk, extraEnv, addToolEnv)
-  }
-}
-
-/**
- * Load Maven cache into local repository from the cachePath archive (tar.gz)
- * @param mvnLocalRepo (required) path to the Maven local repository directory
- */
-Object loadMavenLocalCacheIfAny(String mvnLocalRepo, String cachePath = '') {
-  catchError(message: 'Could not load Maven Cache. Continuing with empty M2 repository...', buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false) {
-    if (isUnix()) {
-      // Default archive name comes from https://github.com/jenkins-infra/helm-charts/blob/2db07ddfe7df0847f975486226e342ba7bf434cd/charts/maven-cacher/maven-cacher.sh#L7
-      // Default dirname comes from the agents mountpoints of Linux container and Linux VM agents in jenkins-infra/jenkins-infra
-      // It's a convention, we can do better (automatic update? shared metadata? other) but at least the reader is aware
-      final String mvnCachePath = (cachePath ?: '/cache/maven-bom-local-repo.tar.gz')
-      withEnv(["MVN_LOCAL_REPO=${mvnLocalRepo}", "MVN_CACHE_PATH=${mvnCachePath}"]) {
-        echo "Trying to load Maven cache from ${mvnCachePath} to ${mvnLocalRepo}..."
-        sh '''
-        : "${MVN_CACHE_PATH:?MVN_CACHE_PATH must be set}"
-        export MVN_LOCAL_REPO="${MVN_LOCAL_REPO:-$HOME/.m2/repository}"
-
-        mkdir -p "${MVN_LOCAL_REPO}"
-
-        if test -f "${MVN_CACHE_PATH}"
-        then
-          # MVN_CACHE_PATH might be served from a CSI S3 volume which does not support seeking.
-          # tar requires a seekable source, so we copy the archive locally first.
-          # The copy lands in the parent of MVN_LOCAL_REPO which has sufficient disk space.
-          cache_archive_name="$(dirname "${MVN_LOCAL_REPO}")/$(basename "${MVN_CACHE_PATH}")"
-          time cp "${MVN_CACHE_PATH}" "${cache_archive_name}"
-          time tar xzf "${cache_archive_name}" -C "${MVN_LOCAL_REPO}"
-          rm -f "${cache_archive_name}"
-        else
-          echo "${MVN_CACHE_PATH} archive not found: skipping maven cache retrieval."
-        fi
-        '''
-      }
-    } else {
-      // Default archive name comes from https://github.com/jenkins-infra/helm-charts/blob/2db07ddfe7df0847f975486226e342ba7bf434cd/charts/maven-cacher/maven-cacher.sh#L7
-      // Default dirname comes from the agents mountpoints of Windows VM agents in jenkins-infra/jenkins-infra
-      // It's a convention, we can do better (automatic update? shared metadata? other) but at least the reader is aware
-      final String mvnCachePath = (cachePath ?: 'C:/cache/maven-bom-local-repo.tar.gz')
-      withEnv(["MVN_LOCAL_REPO=${mvnLocalRepo}", "MVN_CACHE_PATH=${mvnCachePath}"]) {
-        echo "Trying to load Maven cache from ${mvnCachePath} to ${mvnLocalRepo}..."
-        pwsh '''
-        if (-not $env:MVN_LOCAL_REPO) {
-          $env:MVN_LOCAL_REPO = Join-Path $HOME ".m2/repository"
-        }
-        New-Item -ItemType Directory -Force -Path $env:MVN_LOCAL_REPO | Out-Null
-
-        if ($env:MVN_CACHE_PATH -and (Test-Path -PathType Leaf $env:MVN_CACHE_PATH)) {
-          # MVN_CACHE_PATH might be served from a CSI S3 volume which does not support seeking.
-          # tar requires a seekable source, so we copy the archive locally first.
-          # The copy lands in the parent of MVN_LOCAL_REPO which has sufficient disk space.
-          $cacheArchiveName = Join-Path (Split-Path -Parent $env:MVN_LOCAL_REPO) (Split-Path -Leaf $env:MVN_CACHE_PATH)
-
-          $elapsed = (Measure-Command { Copy-Item $env:MVN_CACHE_PATH $cacheArchiveName }).TotalSeconds
-          Write-Host "cp: ${elapsed}s"
-
-          $elapsed = (Measure-Command { tar xzf $cacheArchiveName -C $env:MVN_LOCAL_REPO }).TotalSeconds
-          Write-Host "tar: ${elapsed}s"
-
-          Remove-Item -Force $cacheArchiveName
-        } else {
-          Write-Host "${env:MVN_CACHE_PATH} archive not found: skipping maven cache retrieval."
-        }
-        '''
-      }
-    }
   }
 }
 
@@ -606,7 +529,9 @@ String getBuildAgentLabel(Map params = [:]) {
   String platform = params.containsKey('platform') ? params.platform : null
   String jdk = params.containsKey('jdk') ? params.jdk : null
   Integer spotRetryCounter = params.containsKey('spotRetryCounter') ? params.spotRetryCounter : 0
-  return useContainerAgent ? containerAgentLabel(platform, jdk) : vmAgentLabel(platform, spotRetryCounter)
+  String resultingLabel = useContainerAgent ? containerAgentLabel(platform, jdk) : vmAgentLabel(platform, spotRetryCounter)
+  echo "INFO: returning '${resultingLabel}' label from the following inputs: ${params}"
+  return resultingLabel
 }
 
 private String containerAgentLabel(String platform, String jdk) {
@@ -653,7 +578,7 @@ private String getSpotOrNonSpotAgentLabel(String agentLabel, Integer spotRetryCo
     return agentLabel
   }
 
-  if (spotRetryCounter> 1) {
+  if (spotRetryCounter> 0) {
     echo 'INFO: more than one retry, using "nonspot" agent'
     suffix = nonSpotSuffix
   }
