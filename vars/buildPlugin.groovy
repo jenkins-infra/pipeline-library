@@ -301,22 +301,31 @@ def call(Map params = [:]) {
                    */
                   if (sonar && isUnix()) {
                     echo "Running SonarCloud analysis on '${stageIdentifier}'"
+                    /*
+                     * Pull-request parameters (sonar.pullrequest.key/branch/base) are deliberately not
+                     * passed here: the scanner auto-detects them from CHANGE_ID/CHANGE_BRANCH/CHANGE_TARGET
+                     * on Jenkins, and interpolating the (contributor-controlled) branch name into the shell
+                     * command would allow command injection while SONAR_TOKEN is in scope.
+                     */
                     List<String> sonarOptions = [
                       "-Dmaven.repo.local=$m2repo",
                       "-Dsonar.organization=${sonar.organization ?: 'jenkinsci'}",
                       "-Dsonar.projectKey=${sonar.projectKey}",
+                      '-Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml',
+                      '-Dsonar.scanner.skipJreProvisioning=true',
                     ]
-                    if (env.CHANGE_ID) {
-                      sonarOptions += "-Dsonar.pullrequest.key=${env.CHANGE_ID}"
-                      sonarOptions += "-Dsonar.pullrequest.branch=${env.CHANGE_BRANCH}"
-                      sonarOptions += "-Dsonar.pullrequest.base=${env.CHANGE_TARGET}"
-                    }
                     if (sonar.qualityGateWait) {
                       sonarOptions += '-Dsonar.qualitygate.wait=true'
                     }
-                    sonarOptions += 'org.sonarsource.scanner.maven:sonar-maven-plugin:sonar'
+                    sonarOptions += 'org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar'
 
-                    catchError(message: 'SonarCloud analysis failed', buildResult: currentBuild.currentResult, stageResult: 'UNSTABLE', catchInterruptions: false) {
+                    if (env.CHANGE_ID) {
+                      // PR checkouts only fetch refs/pull/<id>/head; the scanner needs the target branch to compute changed lines.
+                      // CHANGE_TARGET is expanded by the shell, not Groovy, to keep it out of the command string.
+                      sh 'git fetch --no-tags --force origin "+refs/heads/${CHANGE_TARGET}:refs/remotes/origin/${CHANGE_TARGET}" || echo "WARNING: could not fetch target branch \'${CHANGE_TARGET}\' for SonarCloud analysis"'
+                    }
+
+                    catchError(message: 'SonarCloud analysis failed', buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
                       withCredentials([string(credentialsId: 'jenkins-infra-sonarcloud-bot-sonarcloud-token', variable: 'SONAR_TOKEN')]) {
                         infra.runMaven(sonarOptions, jdk, null, addToolEnv, useArtifactCachingProxy)
                       }

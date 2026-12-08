@@ -81,8 +81,12 @@ for a list of available configuration parameters.
    and reports the SonarCloud quality gate result. A failed gate makes the build `UNSTABLE` (not `FAILURE`),
    consistent with the other static-analysis quality gates above.
 +
-When `env.CHANGE_ID` is set (i.e. this is a multibranch pull-request build), pull-request decoration parameters
-(`sonar.pullrequest.key`/`branch`/`base`) are added automatically so results appear on the GitHub PR.
+When `env.CHANGE_ID` is set (i.e. this is a multibranch pull-request build), the target branch (`env.CHANGE_TARGET`)
+is fetched before the analysis so SonarCloud can compute the changed lines, and the scanner detects the pull-request
+decoration parameters (`sonar.pullrequest.key`/`branch`/`base`) from the Jenkins environment so results appear on
+the GitHub PR.
++
+A failure of the analysis itself (or a failed quality gate, see `qualityGateWait`) marks the build `UNSTABLE`.
 +
 IMPORTANT: the target SonarCloud project must have *Automatic Analysis* disabled in its SonarCloud project
 settings (Administration -> Analysis Method) before CI-based analysis will work; otherwise SonarCloud will
