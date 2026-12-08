@@ -19,6 +19,17 @@ def call(Map params = [:]) {
   if (forkCount) {
     echo "Running parallel tests with forkCount=${forkCount}"
   }
+
+  Map sonar = params.containsKey('sonar') ? params.sonar as Map : null
+  if (sonar != null && !sonar.projectKey) {
+    // Conventionally "<organization>_<repo-name>", e.g. "jenkinsci_jira-plugin".
+    String repoName = repoNameFromJobName()
+    if (repoName) {
+      sonar.projectKey = "${sonar.organization ?: 'jenkinsci'}_${repoName}"
+    } else {
+      error('[buildPlugin] "sonar.projectKey" could not be inferred from JOB_NAME (expected a multibranch job like "<folder>/<repo>/<branch>") and must be specified explicitly, e.g. sonar: [projectKey: "jenkinsci_my-plugin"]')
+    }
+  }
   if (timeoutValue> 180) {
     echo "Timeout value requested was $timeoutValue, lowering to 180 to avoid Jenkins project's resource abusive consumption"
     timeoutValue = 180
@@ -278,6 +289,48 @@ def call(Map params = [:]) {
                       }
                     }
                   }
+
+                  /*
+                   * Optional SonarCloud CI-based analysis, opt-in via the `sonar` parameter.
+                   * Runs once per build (first platform/jdk/jenkinsVersion combination only) and only on
+                   * Linux agents, since JaCoCo coverage (consumed by the Sonar scanner) is Linux-only in
+                   * this library. Reuses the jacoco.xml already produced by the Build stage's
+                   * `-Penable-jacoco clean install` -- no need to re-run tests or `jacoco:report` here.
+                   * Runs as a separate Maven invocation, scoped to its own `withCredentials` block, to
+                   * keep the SONAR_TOKEN credential's exposure window as small as possible.
+                   */
+                  if (sonar && isUnix()) {
+                    echo "Running SonarCloud analysis on '${stageIdentifier}'"
+                    /*
+                     * Pull-request parameters (sonar.pullrequest.key/branch/base) are deliberately not
+                     * passed here: the scanner auto-detects them from CHANGE_ID/CHANGE_BRANCH/CHANGE_TARGET
+                     * on Jenkins, and interpolating the (contributor-controlled) branch name into the shell
+                     * command would allow command injection while SONAR_TOKEN is in scope.
+                     */
+                    List<String> sonarOptions = [
+                      "-Dmaven.repo.local=$m2repo",
+                      "-Dsonar.organization=${sonar.organization ?: 'jenkinsci'}",
+                      "-Dsonar.projectKey=${sonar.projectKey}",
+                      '-Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml',
+                      '-Dsonar.scanner.skipJreProvisioning=true',
+                    ]
+                    if (sonar.qualityGateWait) {
+                      sonarOptions += '-Dsonar.qualitygate.wait=true'
+                    }
+                    sonarOptions += 'org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar'
+
+                    if (env.CHANGE_ID) {
+                      // PR checkouts only fetch refs/pull/<id>/head; the scanner needs the target branch to compute changed lines.
+                      // CHANGE_TARGET is expanded by the shell, not Groovy, to keep it out of the command string.
+                      sh 'git fetch --no-tags --force origin "+refs/heads/${CHANGE_TARGET}:refs/remotes/origin/${CHANGE_TARGET}" || echo "WARNING: could not fetch target branch \'${CHANGE_TARGET}\' for SonarCloud analysis"'
+                    }
+
+                    catchError(message: 'SonarCloud analysis failed', buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+                      withCredentials([string(credentialsId: 'jenkins-infra-sonarcloud-bot-sonarcloud-token', variable: 'SONAR_TOKEN')]) {
+                        infra.runMaven(sonarOptions, jdk, null, addToolEnv, useArtifactCachingProxy)
+                      }
+                    }
+                  }
                 } else {
                   echo "Skipping static analysis results for ${stageIdentifier}"
                 }
@@ -321,10 +374,16 @@ def call(Map params = [:]) {
 }
 
 private void discoverReferenceBuild() {
-  folders = env.JOB_NAME.split('/')
-  if (folders.length> 1) {
-    discoverGitReferenceBuild(scm: folders[1])
+  String repoName = repoNameFromJobName()
+  if (repoName) {
+    discoverGitReferenceBuild(scm: repoName)
   }
+}
+
+// JOB_NAME for a multibranch job follows "<folder>/<repo>/<branch>", e.g. "Plugins/jira-plugin/master".
+private String repoNameFromJobName() {
+  def folders = env.JOB_NAME?.split('/')
+  return (folders != null && folders.length> 1) ? folders[1] : null
 }
 
 boolean hasDockerLabel() {
