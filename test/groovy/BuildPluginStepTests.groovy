@@ -435,7 +435,12 @@ class BuildPluginStepTests extends BaseTest {
     assertTrue(sonarOptions.contains('-Dsonar.organization=jenkinsci'))
     assertTrue(sonarOptions.contains('-Dsonar.projectKey=jenkinsci_my-plugin'))
     assertFalse(sonarOptions.any { it.contains('sonar.qualitygate.wait') })
+    assertTrue(sonarOptions.contains('-Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml'))
+    assertTrue(sonarOptions.contains('-Dsonar.scanner.skipJreProvisioning=true'))
+    assertTrue(sonarOptions.any { it ==~ /org\.sonarsource\.scanner\.maven:sonar-maven-plugin:[0-9][^:]*:sonar/ })
     assertTrue(assertMethodCallContainsPattern('string', 'sonarcloud-token'))
+    assertTrue(assertMethodCallContainsPattern('catchError', 'buildResult=UNSTABLE'))
+    assertFalse(assertMethodCallContainsPattern('sh', 'git fetch'))
   }
 
   @Test
@@ -481,9 +486,11 @@ class BuildPluginStepTests extends BaseTest {
 
     List<String> sonarOptions = findSonarMavenOptions(infraMock)
     assertNotNull(sonarOptions)
-    assertTrue(sonarOptions.contains('-Dsonar.pullrequest.key=1234'))
-    assertTrue(sonarOptions.contains('-Dsonar.pullrequest.branch=feature/x'))
-    assertTrue(sonarOptions.contains('-Dsonar.pullrequest.base=master'))
+    // PR parameters are auto-detected by the scanner from CHANGE_* env vars, never interpolated into the command
+    assertFalse(sonarOptions.any { it.contains('sonar.pullrequest') })
+    assertFalse(sonarOptions.any { it.contains('feature/x') })
+    // the target branch is fetched so the scanner can compute changed lines, with CHANGE_TARGET expanded by the shell
+    assertTrue(assertMethodCallContainsPattern('sh', 'git fetch --no-tags --force origin "+refs/heads/${CHANGE_TARGET}:refs/remotes/origin/${CHANGE_TARGET}"'))
   }
 
   @Test
