@@ -35,8 +35,8 @@ sources:
       - getAgentLabelJDKmajor
       - getPackerImageVersion
     spec:
-      file: https://raw.githubusercontent.com/jenkins-infra/packer-images/{{ source "getPackerImageVersion" }}/tests/goss-linux.yaml
-      key: $.command.jdk{{ source "getAgentLabelJDKmajor"}}.stdout[0]
+      file: https://raw.githubusercontent.com/jenkins-infra/packer-images/{{ source "getPackerImageVersion" }}/tests/ansible/expected-versions.yml
+      key: $.jdk{{ source "getAgentLabelJDKmajor"}}_version
   getMavenVersion:
     kind: yaml
     name: Get tool versions from packer-images
