@@ -73,6 +73,10 @@ def call(userConfig = [:]) {
           if (finalConfig.debug) {
             updatecliCommand += ' --debug'
           }
+          if (finalConfig.action == 'diff') {
+           // Always execute a dry run against the local repository to avoid failing checks or distinct PRs
+           updatecliCommand += ' --local-checkout'
+          }
           updatecliCommand += finalConfig.config ? " --config ${finalConfig.config}" : ""
           updatecliCommand += finalConfig.values ? " --values ${finalConfig.values}" : ""
           withCredentials([
