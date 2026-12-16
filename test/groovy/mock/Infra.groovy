@@ -16,11 +16,19 @@ class Infra implements Serializable {
 
   String deployedFolder
   boolean releaseToNpmCalled = false
+  boolean maybePublishIncrementalsCalled = false
+  // Number of checkoutSCM() calls that fail, e.g. to simulate an agent lost during the checkout
+  int checkoutSCMFailures = 0
   boolean maybeWebsitePreBuildCommandCalled = false
 
   List<List<String>> runMavenCalls = []
 
-  public void checkoutSCM(String repo = null) { }
+  public void checkoutSCM(String repo = null) {
+    if (checkoutSCMFailures> 0) {
+      checkoutSCMFailures--
+      throw new RuntimeException('agent lost')
+    }
+  }
 
   public Object withArtifactCachingProxy(Boolean useArtifactCachingProxy, Closure body) {
     if (buildError) {
@@ -76,7 +84,9 @@ class Infra implements Serializable {
     return dockerRegistryNamespace
   }
 
-  public void maybePublishIncrementals() { }
+  public void maybePublishIncrementals() {
+    maybePublishIncrementalsCalled = true
+  }
 
   void publishDeprecationCheck(String deprecationSummary, String deprecationMessage) { }
 
