@@ -72,13 +72,13 @@ def call(Map params = [:]) {
         }
         retryCounter++
         node(label) {
+          // Archive artifacts once with pom declared baseline
+          boolean doArchiveArtifacts = !jenkinsVersion && !archivedArtifacts
+          if (doArchiveArtifacts) {
+            archivedArtifacts = true
+          }
           try {
             timeout(timeoutValue) {
-              // Archive artifacts once with pom declared baseline
-              boolean doArchiveArtifacts = !jenkinsVersion && !archivedArtifacts
-              if (doArchiveArtifacts) {
-                archivedArtifacts = true
-              }
               boolean incrementals // cf. JEP-305
 
               stage("Checkout (${stageIdentifier})") {
@@ -350,6 +350,13 @@ def call(Map params = [:]) {
                 }
               }
             }
+          } catch (e) {
+            if (doArchiveArtifacts) {
+              // This attempt did not get to archive (e.g. its agent was reclaimed): let the retried attempt do it,
+              // so that it also publishes the incrementals.
+              archivedArtifacts = false
+            }
+            throw e
           } finally {
             if (hasDockerLabel()) {
               if (isUnix()) {
