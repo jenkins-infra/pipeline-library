@@ -594,7 +594,7 @@ String getBuildWebsiteAgentLabel(Integer spotRetryCounter) {
   // ci.jenkins.io has the default spot amd64 used by Java builds
   // while other controllers like infra.ci.jenkins defaults to arm64 (cheaper in Azure) VM agents
   // due to Gatsby memory requirements
-  String agentLabel = isCiController() ? 'maven-25' : 'linux-arm64-docker'
+  String agentLabel = isCiController() ? 'maven-25' : 'linux-amd64-docker'
   return getSpotOrNonSpotAgentLabel(agentLabel, spotRetryCounter)
 }
 
