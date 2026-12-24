@@ -52,6 +52,15 @@ String getDockerRegistryNamespace() {
   }
 }
 
+// maybeWithContainerRegistry allows to get the same call without failing whichever the controller the pipeline is running on
+Object maybeWithContainerRegistry(String containerRegistry = '', Closure body) {
+  if (isCiController()) {
+    echo 'WARNING: no container registry setup on ci.jenkins.io, pushes will fail!'
+    return body()
+  }
+  return withContainerRegistry(containerRegistry, body)
+}
+
 // withContainerRegistry is a step which ensures the agent's Docker Engine is logged-in to the specified container registry or DockerHub if unspecified.
 // It fails if the specified registry is unknown or forbidden (no credentials, blocker, etc.)
 Object withContainerRegistry(String containerRegistry = '', Closure body) {

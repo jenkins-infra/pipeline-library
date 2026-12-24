@@ -114,6 +114,40 @@ class InfraStepTests extends BaseTest {
   }
 
   @Test
+  void testWithUnsupportedContainerRegistry() throws Exception {
+    def script = loadScript(scriptName)
+    env.JENKINS_URL = 'https://infra.ci.jenkins.io/'
+    def isOK = false
+    try {
+      script.withContainerRegistry('https://unsupported.registry.io/') {
+        isOK = true
+      }
+    } catch(e) {
+      //NOOP
+    }
+
+    printCallStack()
+    assertFalse(isOK)
+    assertJobStatusFailure()
+    assertTrue(assertMethodCallContainsPattern('error', 'Unsupported container registry (https://unsupported.registry.io/) for this Jenkins host (infra.ci.jenkins.io) cannot log-in to container registry.'))
+  }
+
+  @Test
+  void testMaybeWithContainerRegistryOnCiController() throws Exception {
+    def script = loadScript(scriptName)
+    env.JENKINS_URL = 'https://ci.jenkins.io/'
+    def isOK = false
+    script.maybeWithContainerRegistry() {
+      isOK = true
+    }
+    printCallStack()
+    assertTrue(isOK)
+    assertJobStatusSuccess()
+    assertTrue(assertMethodCallContainsPattern('echo', 'WARNING: no container registry setup on ci.jenkins.io, pushes will fail!'))
+    assertFalse(assertMethodCallContainsPattern('sh', 'docker login'))
+  }
+
+  @Test
   void testCheckoutWithEnvVariable() throws Exception {
     def script = loadScript(scriptName)
     env.BRANCH_NAME = 'BRANCH'
