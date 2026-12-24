@@ -369,7 +369,14 @@ def call(Map params = [:]) {
     infra.maybePublishIncrementals()
   }
   if (consumingIncrementals) {
-    unstable "This build consumed Incremental dependencies. Remove the 'consume-incrementals' file before readying for review."
+    stage('Consumed incrementals') {
+      publishChecks name: 'consume-incrementals',
+      title: 'This build consumed Incremental dependencies',
+      summary: 'The build is unstable by design while this change depends on unreleased changes in other components. ' +
+      'Once those dependencies are released, switch to the released versions and remove the `consume-incrementals` file.',
+      conclusion: 'FAILURE'
+      unstable "This build consumed Incremental dependencies. Remove the 'consume-incrementals' file before readying for review."
+    }
   }
 }
 

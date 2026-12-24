@@ -135,6 +135,9 @@ class BuildPluginStepTests extends BaseTest {
     assertTrue(assertMethodCall('junit'))
     // then it runs the junit step with the maven test format
     assertTrue(assertMethodCallContainsPattern('junit', '**/target/surefire-reports/**/*.xml,**/target/failsafe-reports/**/*.xml'))
+    // then it does not report consuming incrementals
+    assertFalse(assertMethodCallContainsPattern('stage', 'Consumed incrementals'))
+    assertFalse(assertMethodCall('publishChecks'))
     assertJobStatusSuccess()
   }
 
@@ -509,5 +512,35 @@ class BuildPluginStepTests extends BaseTest {
     printCallStack()
     // then it runs the fingerprint
     assertTrue(assertMethodCallContainsPattern('fingerprint', '**/*-rc*.*/*-rc*.*'))
+  }
+
+  @Test
+  void test_buildPlugin_consuming_incrementals() throws Exception {
+    def script = loadScript(scriptName)
+    // when the repository has a consume-incrementals file
+    helper.registerAllowedMethod('fileExists', [String.class], { s ->
+      return s.equals('consume-incrementals') || s.equals('pom.xml')
+    })
+    script.call([:])
+    printCallStack()
+    // then Incremental dependencies are not forbidden
+    assertFalse(assertMethodCallContainsPattern('echo', 'Forbidding use of Incremental dependencies'))
+    // then it publishes a check explaining why the build is unstable
+    assertTrue(assertMethodCallContainsPattern('publishChecks', 'name=consume-incrementals'))
+    assertTrue(assertMethodCallContainsPattern('publishChecks', 'conclusion=FAILURE'))
+    assertTrue(assertMethodCallContainsPattern('publishChecks', 'remove the `consume-incrementals` file'))
+    // then it marks the build unstable in a stage of its own, so that the stage shows why
+    def stageCall = helper.callStack.find { call ->
+      call.methodName == 'stage' && call.argsToString().contains('Consumed incrementals')
+    }
+    assertNotNull(stageCall)
+    def unstableCall = helper.callStack.find { call ->
+      call.methodName == 'unstable'
+    }
+    assertNotNull(unstableCall)
+    assertTrue(unstableCall.argsToString().contains('This build consumed Incremental dependencies'))
+    assertTrue(helper.callStack.indexOf(unstableCall) > helper.callStack.indexOf(stageCall))
+    assertTrue(unstableCall.stackDepth> stageCall.stackDepth)
+    assertJobStatusUnstable()
   }
 }
