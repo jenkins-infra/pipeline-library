@@ -1,0 +1,42 @@
+---
+name: Update sonar-maven-plugin version in buildPlugin
+
+scms:
+  default:
+    kind: github
+    spec:
+      user: "{{ .github.user }}"
+      email: "{{ .github.email }}"
+      owner: "{{ .github.owner }}"
+      repository: "{{ .github.repository }}"
+      token: "{{ requiredEnv .github.token }}"
+      username: "{{ .github.username }}"
+      branch: "{{ .github.branch }}"
+
+sources:
+  getLatestVersion:
+    kind: maven
+    name: Get latest sonar-maven-plugin version from Maven Central
+    spec:
+      groupid: org.sonarsource.scanner.maven
+      artifactid: sonar-maven-plugin
+
+targets:
+  updateBuildPlugin:
+    name: Update sonar-maven-plugin version in vars/buildPlugin.groovy
+    kind: file
+    sourceid: getLatestVersion
+    spec:
+      file: vars/buildPlugin.groovy
+      matchpattern: 'sonar-maven-plugin:[^:]+:sonar'
+      replacepattern: 'sonar-maven-plugin:{{ source "getLatestVersion" }}:sonar'
+    scmid: default
+
+actions:
+  default:
+    kind: github/pullrequest
+    scmid: default
+    title: 'chore(deps): update sonar-maven-plugin to {{ source "getLatestVersion" }}'
+    spec:
+      labels:
+        - dependencies
