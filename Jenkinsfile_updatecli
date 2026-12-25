@@ -1,5 +1,5 @@
 if (env.BRANCH_IS_PRIMARY) {
-    updatecli(action: 'apply', cronTriggerExpression: '@hourly')
+    updatecli(action: 'apply', cronTriggerExpression: '@daily')
 } else {
     updatecli(action: 'diff')
 }
