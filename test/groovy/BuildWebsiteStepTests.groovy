@@ -189,6 +189,24 @@ class BuildWebsiteStepTests extends BaseTest {
   }
 
   @Test
+  void it_skips_optional_scripts_missing_from_package_json_with_yarn() throws Exception {
+    def script = loadScript(scriptName)
+    mockPrincipalBranch()
+    helper.registerAllowedMethod('fileExists', [String.class], { s ->
+      s == 'yarn.lock'
+    })
+    // No optional script in package.json
+    helper.registerAllowedMethod('sh', [Map.class], { m -> 1 })
+
+    script.call([deployFolder: defaultDeployFolder])
+    printCallStack()
+
+    assertJobStatusSuccess()
+    assertTrue(assertMethodCallContainsPattern('sh', 'echo "Optional script not found in package.json: lint"'))
+    assertTrue(assertMethodCallContainsPattern('sh', 'echo "Optional script not found in package.json: test"'))
+  }
+
+  @Test
   void it_skips_typos_check_when_disabled() throws Exception {
     def script = loadScript(scriptName)
     mockPrincipalBranch()
