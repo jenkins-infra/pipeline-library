@@ -33,6 +33,11 @@
     <dd>
         (Default: <code>true</code>) Whether to run the "Lint" stage.
     </dd>
+    <dt><code>runPreBuildCommand</code></dt>
+    <dd>
+        (Default: <code>true</code>) Whether to run the repository-specific pre-build command, if configured
+        in <code>infra.groovy</code>, before the package manager's build script.
+    </dd>
     <dt><code>junitResultsPattern</code></dt>
     <dd>
         (Default: <code>''</code>) File pattern passed to the <code>junit</code> step after running tests. Test

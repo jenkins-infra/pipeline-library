@@ -5,6 +5,7 @@ def call(Map params = [:]) {
     cronPattern: '@daily',
     typosCheck: true,
     lint: true,
+    runPreBuildCommand: true,
     deployFolder: '',
     junitResultsPattern: '',
     customEnvsDevelopment: [],
@@ -73,7 +74,9 @@ def call(Map params = [:]) {
             }
 
             stage('Build') {
-              infra.maybeWebsitePreBuildCommand()
+              if (config.runPreBuildCommand) {
+                infra.maybeWebsitePreBuildCommand()
+              }
               sh scripts['build']
             }
 
