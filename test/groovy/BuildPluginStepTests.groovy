@@ -515,6 +515,53 @@ class BuildPluginStepTests extends BaseTest {
   }
 
   @Test
+  void test_buildPlugin_publishes_incrementals_when_the_attempt_is_retried() throws Exception {
+    def script = loadScript(scriptName)
+    // when running with incrementals
+    mockIncrementals()
+    // and retry() running the body again when it fails, like the real step does
+    mockRetryRunningTheBodyAgain()
+    // and the agent of the first attempt lost during the checkout
+    Infra infraMock = new Infra(checkoutSCMFailures: 1)
+    binding.setProperty('infra', infraMock)
+    script.call(configurations: [['platform': 'windows', 'jdk': 21, 'jenkins': null]])
+    printCallStack()
+    // then the body ran twice
+    assertEquals(2, countMethodCalls('node'))
+    // then the retried attempt archives the incrementals, once
+    assertEquals(1, countMethodCalls('fingerprint'))
+    assertTrue(assertMethodCallContainsPattern('fingerprint', '**/*-rc*.*/*-rc*.*'))
+    // then the incrementals are published
+    assertTrue(infraMock.maybePublishIncrementalsCalled)
+    assertJobStatusSuccess()
+  }
+
+  @Test
+  void test_buildPlugin_archives_once_when_one_of_several_configurations_is_retried() throws Exception {
+    def script = loadScript(scriptName)
+    // when running with incrementals
+    mockIncrementals()
+    // and retry() running the body again when it fails, like the real step does
+    mockRetryRunningTheBodyAgain()
+    // and the agent of the first configuration's first attempt lost during the checkout
+    Infra infraMock = new Infra(checkoutSCMFailures: 1)
+    binding.setProperty('infra', infraMock)
+    script.call(configurations: [
+      ['platform': 'windows', 'jdk': 21, 'jenkins': null],
+      ['platform': 'linux', 'jdk': 21, 'jenkins': null],
+    ])
+    printCallStack()
+    // then the first configuration ran twice and the second once
+    assertEquals(3, countMethodCalls('node'))
+    // then the incrementals are still archived only once
+    assertEquals(1, countMethodCalls('fingerprint'))
+    assertEquals(1, countMethodCalls('archiveArtifacts'))
+    // then the incrementals are published
+    assertTrue(infraMock.maybePublishIncrementalsCalled)
+    assertJobStatusSuccess()
+  }
+
+  @Test
   void test_buildPlugin_consuming_incrementals() throws Exception {
     def script = loadScript(scriptName)
     // when the repository has a consume-incrementals file
@@ -542,5 +589,35 @@ class BuildPluginStepTests extends BaseTest {
     assertTrue(helper.callStack.indexOf(unstableCall) > helper.callStack.indexOf(stageCall))
     assertTrue(unstableCall.stackDepth> stageCall.stackDepth)
     assertJobStatusUnstable()
+  }
+
+  private void mockIncrementals() {
+    helper.registerAllowedMethod('fileExists', [String.class], { s ->
+      return s.equals('.mvn/extensions.xml') || s.equals('.mvn/maven.config') || s.equals('pom.xml')
+    })
+    helper.addReadFileMock('.mvn/extensions.xml', 'git-changelist-maven-extension')
+    helper.addReadFileMock('.mvn/maven.config', '-Pmight-produce-incrementals')
+  }
+
+  private void mockRetryRunningTheBodyAgain() {
+    helper.registerAllowedMethod('retry', [Map.class, Closure.class], { m, body ->
+      int attempt = 0
+      while (true) {
+        attempt++
+        try {
+          return body()
+        } catch (e) {
+          if (attempt >= m.count) {
+            throw e
+          }
+        }
+      }
+    })
+  }
+
+  private int countMethodCalls(String methodName) {
+    return helper.callStack.findAll { call ->
+      call.methodName == methodName
+    }.size()
   }
 }
