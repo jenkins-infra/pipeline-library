@@ -641,6 +641,7 @@ private Map getWebsiteConfig() {
       preBuildCommand: [
         command: 'bundle config --global frozen 1 && bundle install',
         readTrusted: ['Gemfile', 'Gemfile.lock'],
+        excludedBranches: ['retooling'],
       ],
     ],
     'plugin-site': [
@@ -673,15 +674,22 @@ private Map getWebsiteConfig() {
 
 void maybeWebsitePreBuildCommand() {
   final Map config = getWebsiteConfig()
-  if (config.preBuildCommand) {
-    config.preBuildCommand.readTrusted.each { file ->
-      final String trustedFileContent = readTrusted(file)
-      writeFile(file: file, text: trustedFileContent)
-    }
-    sh config.preBuildCommand.command
-  } else {
+  if (!config.preBuildCommand) {
     echo "No prebuild command to execute for '${config.repositoryName}'"
+    return
   }
+
+  final List excludedBranches = config.preBuildCommand.excludedBranches ?: []
+  if (excludedBranches.contains(env.BRANCH_NAME)) {
+    echo "Skipping prebuild command for excluded branch '${env.BRANCH_NAME}'"
+    return
+  }
+
+  config.preBuildCommand.readTrusted.each { file ->
+    final String trustedFileContent = readTrusted(file)
+    writeFile(file: file, text: trustedFileContent)
+  }
+  sh config.preBuildCommand.command
 }
 
 void deployWebsite(String deployFolder = '') {
