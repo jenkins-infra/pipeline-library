@@ -627,6 +627,25 @@ class InfraStepTests extends BaseTest {
   }
 
   @Test
+  void testMaybeWebsitePreBuildCommandSkipsConfiguredCommandOnExcludedBranches() throws Exception {
+    def script = loadScript(scriptName)
+    // 'jenkins.io' is configured with a preBuildCommand and excludedBranches
+    mockRepositoryUrl('jenkins.io')
+    helper.registerAllowedMethod('readTrusted', [String.class], { f ->
+      "trusted content of ${f}"
+    })
+    env.BRANCH_NAME = 'retooling'
+
+    script.maybeWebsitePreBuildCommand()
+    printCallStack()
+
+    assertFalse(assertMethodCallContainsPattern('readTrusted', 'Gemfile'))
+    assertFalse(assertMethodCallContainsPattern('writeFile', 'Gemfile'))
+    assertFalse(assertMethodCallContainsPattern('sh', 'bundle config --global frozen 1 && bundle install'))
+    assertJobStatusSuccess()
+  }
+
+  @Test
   void testMaybeWebsitePreBuildCommandDoesNothingWithoutConfiguredCommand() throws Exception {
     def script = loadScript(scriptName)
     // 'stories' has no preBuildCommand configured
