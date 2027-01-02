@@ -138,6 +138,20 @@ class BuildWebsiteStepTests extends BaseTest {
   }
 
   @Test
+  void it_builds_without_the_pre_build_command_when_disabled() throws Exception {
+    def script = loadScript(scriptName)
+    mockPullRequest()
+
+    script.call([deployFolder: defaultDeployFolder, runPreBuildCommand: false])
+    printCallStack()
+
+    assertJobStatusSuccess()
+    assertFalse(infraMock.maybeWebsitePreBuildCommandCalled)
+    assertTrue(assertMethodCallContainsPattern('sh', 'npm run build'))
+    assertEquals(defaultDeployFolder, infraMock.deployedFolder)
+  }
+
+  @Test
   void it_allows_to_override_default_env_vars() throws Exception {
     def script = loadScript(scriptName)
     mockPrincipalBranch()
